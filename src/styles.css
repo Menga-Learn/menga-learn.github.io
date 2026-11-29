@@ -1273,3 +1273,138 @@ a.level-card .level-badge {
 .listen-script p {
   margin: 4px 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* Area docente ed esame assegnato                                     */
+/* ------------------------------------------------------------------ */
+.field input,
+.field textarea,
+.share-field,
+.paste-result input {
+  font: inherit;
+  font-weight: 400;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  max-width: 100%;
+  min-width: 0;
+}
+.field textarea {
+  resize: vertical;
+}
+.check-field {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 0.9rem;
+}
+.check-field input {
+  margin-top: 4px;
+  accent-color: var(--accent);
+}
+.error-text {
+  color: var(--ko);
+  margin: 0;
+}
+.pill.warn {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+.teacher {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.teacher h1 {
+  margin-bottom: 4px;
+}
+.teacher-login,
+.student-intro,
+.student-done {
+  max-width: 560px;
+  margin: 24px auto;
+}
+.student-done {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.student-intro .facts {
+  margin: 16px 0;
+}
+.teacher-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 16px;
+  margin-top: 12px;
+}
+.teacher-form .wide {
+  grid-column: 1 / -1;
+}
+.teacher-form details .teacher-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.teacher-form summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .teacher-form,
+  .teacher-form details .teacher-form {
+    grid-template-columns: 1fr;
+  }
+}
+.created-link {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.share {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+.share-field {
+  width: 100%;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.paste-result {
+  margin: 10px 0 16px;
+}
+.paste-result input {
+  flex: 1 1 240px;
+}
+.teacher-list > li + li {
+  border-top: 1px solid var(--border);
+}
+.teacher-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  color: inherit;
+  text-decoration: none;
+}
+a.teacher-item:hover strong {
+  color: var(--accent);
+}
+.teacher-review-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 800px) {
+  .teacher-review-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.teacher-cta {
+  margin-top: 16px;
+}
