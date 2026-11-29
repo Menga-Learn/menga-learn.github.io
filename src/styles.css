@@ -226,6 +226,24 @@ h3,
   color: var(--text);
   border-color: var(--accent);
 }
+@media (max-width: 480px) {
+  /* con la voce Docente la barra non ci sta: resta solo il logo */
+  .topbar .wordmark {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .topnav {
+    gap: 0;
+  }
+  .topnav a {
+    padding: 6px 6px !important;
+    font-size: 0.9rem;
+  }
+  .theme-toggle {
+    margin-left: 2px;
+  }
+}
 @media (max-width: 420px) {
   .theme-label {
     display: none;
@@ -1353,7 +1371,26 @@ a.level-card .level-badge {
 @media (max-width: 700px) {
   .teacher-form,
   .teacher-form details .teacher-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.teacher-form .field input,
+.teacher-form .field select,
+.teacher-form details,
+.teacher-review-grid .field input,
+.teacher-review-grid .field textarea,
+.teacher-login .field input,
+.student-intro .field input {
+  width: 100%;
+  min-width: 0;
+}
+.teacher-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .teacher > .row.between .btn {
+    width: 100%;
   }
 }
 .created-link {
@@ -1402,7 +1439,7 @@ a.teacher-item:hover strong {
 }
 @media (max-width: 800px) {
   .teacher-review-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .teacher-cta {
