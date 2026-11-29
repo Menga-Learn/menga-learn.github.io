@@ -1445,3 +1445,17 @@ a.teacher-item:hover strong {
 .teacher-cta {
   margin-top: 16px;
 }
+.teacher-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.google-btn svg {
+  background: #fff;
+  border-radius: 50%;
+  padding: 2px;
+  box-sizing: content-box;
+}

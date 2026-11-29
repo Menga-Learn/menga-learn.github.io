@@ -1,5 +1,6 @@
 import { getCert } from '../lib/catalog';
-import { examInviteText, type IssuedExam } from '../lib/teacher/store';
+import { examInviteText } from '../lib/teacher/exam';
+import type { IssuedExam } from '../lib/teacher/backend';
 import { ShareLinks } from './ShareLinks';
 
 /** Link d'esame appena creato, con i pulsanti per inviarlo all'alunno. */

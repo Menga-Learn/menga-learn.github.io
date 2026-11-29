@@ -8,14 +8,12 @@ interface Props {
   title: string;
   /** testo che accompagna il link */
   message: string;
-  email?: string;
-  whatsapp?: string;
   /** mostra il link per intero in un campo selezionabile */
   showField?: boolean;
 }
 
 /** Pulsanti per inviare un link: copia, WhatsApp, email e condivisione del sistema. */
-export function ShareLinks({ url, title, message, email, whatsapp, showField = true }: Props) {
+export function ShareLinks({ url, title, message, showField = true }: Props) {
   const [copied, setCopied] = useState<boolean | null>(null);
   const full = `${message}\n\n${url}`;
   return (
@@ -31,10 +29,10 @@ export function ShareLinks({ url, title, message, email, whatsapp, showField = t
         >
           {copied ? 'Link copiato ✓' : 'Copia link'}
         </button>
-        <a className="btn" href={whatsappUrl(full, whatsapp)} target="_blank" rel="noreferrer">
+        <a className="btn" href={whatsappUrl(full)} target="_blank" rel="noreferrer">
           WhatsApp
         </a>
-        <a className="btn" href={mailtoUrl(title, full, email)}>
+        <a className="btn" href={mailtoUrl(title, full)}>
           Email
         </a>
         {canNativeShare() && (

@@ -1,11 +1,11 @@
 /** Link di condivisione: WhatsApp, email e menu di sistema. */
 
-export function whatsappUrl(text: string, phone?: string): string {
-  return `https://wa.me/${phone ?? ''}?text=${encodeURIComponent(text)}`;
+export function whatsappUrl(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
-export function mailtoUrl(subject: string, body: string, to = ''): string {
-  return `mailto:${encodeURIComponent(to).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+export function mailtoUrl(subject: string, body: string): string {
+  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 export const canNativeShare = () => typeof navigator !== 'undefined' && typeof navigator.share === 'function';

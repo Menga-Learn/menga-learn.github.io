@@ -1,0 +1,8 @@
+/**
+ * Progetto Supabase dell'area docente (vedi docs/area-docente.md).
+ * URL e chiave "anon" / "publishable" sono pubblici per natura: la protezione dei dati
+ * è affidata alle regole di accesso (RLS) definite in supabase/area-docente.sql.
+ * Non inserire mai qui la chiave service_role.
+ */
+export const SUPABASE_URL = '';
+export const SUPABASE_ANON_KEY = '';
