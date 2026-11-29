@@ -13,10 +13,7 @@ export const areas: Area[] = [
     tagline: 'Dati e analisi con Microsoft Fabric e Power BI',
     accent: '#35628f',
     accentDark: '#a3c2e3',
-    upcoming: [
-      { code: 'DP-700', title: 'Fabric Data Engineer Associate' },
-      { code: 'PL-300', title: 'Power BI Data Analyst Associate' },
-    ],
+    upcoming: [{ code: 'DP-700', title: 'Fabric Data Engineer Associate' }],
   },
   {
     id: 'databricks',

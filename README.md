@@ -4,7 +4,7 @@ Web app per prepararsi alle certificazioni con **percorsi di apprendimento**, **
 
 La home è divisa per macro area. Percorsi disponibili:
 
-- **Microsoft**: DP-600 – Associato Ingegnere di Analisi dei Dati in Fabric
+- **Microsoft**: DP-600 – Associato Ingegnere di Analisi dei Dati in Fabric e PL-300 – Power BI Data Analyst Associate
 - **Databricks**: Certified Data Engineer Associate (guida d'esame del 4 maggio 2026) e Professional (guida del 9 ottobre 2026)
 - **British Council**: inglese per livello QCER, da **A1** a **C2**, con preparazione al test Aptis (General per A1–B2, Advanced per C1–C2). Ogni livello segue le parti di Aptis: grammatica e lessico (Core), Reading, Listening, Writing e Speaking.
 
