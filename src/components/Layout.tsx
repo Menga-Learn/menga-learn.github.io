@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { applyTheme, nextTheme, readTheme, type ThemeChoice } from '../lib/theme';
+import { useIsAdmin } from '../lib/teacher/store';
 
 const THEME_LABEL: Record<ThemeChoice, string> = { auto: 'Auto', light: 'Chiaro', dark: 'Scuro' };
 const THEME_ICON: Record<ThemeChoice, ReactNode> = {
@@ -48,6 +49,7 @@ function ThemeToggle() {
 
 export function Layout() {
   const { pathname } = useLocation();
+  const isAdmin = useIsAdmin();
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
@@ -66,6 +68,7 @@ export function Layout() {
             <NavLink to="/" end>
               Certificazioni
             </NavLink>
+            {isAdmin && <NavLink to="/docente">Docente</NavLink>}
             <NavLink to="/info">Info</NavLink>
             <ThemeToggle />
           </nav>

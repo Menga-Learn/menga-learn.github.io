@@ -5,6 +5,7 @@ import { ProgressBar } from '../components/ProgressBar';
 import { Breadcrumbs } from '../components/Layout';
 import { NotFoundPage } from './NotFoundPage';
 import { accentProps } from '../lib/theme';
+import { TeacherQuickShare } from '../components/TeacherQuickShare';
 
 const KIND_LABEL = { lab: 'Laboratorio', codice: 'Codice', scenario: 'Scenario' } as const;
 
@@ -39,6 +40,7 @@ export function CertPage() {
               Domande di certificazione
             </Link>
           </div>
+          <TeacherQuickShare cert={cert} />
         </div>
         <aside className="card exam-box">
           <h2 className="h3">L'esame in breve</h2>

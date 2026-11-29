@@ -12,9 +12,11 @@ interface Props {
   number?: number;
   total?: number;
   domainLabel?: string;
+  /** Etichetta della scelta sbagliata nella correzione (default "La tua scelta") */
+  choiceLabel?: string;
 }
 
-export function QuestionCard({ question, selected, onChange, revealed, number, total, domainLabel }: Props) {
+export function QuestionCard({ question, selected, onChange, revealed, number, total, domainLabel, choiceLabel = 'La tua scelta' }: Props) {
   const multiple = question.type === 'multiple';
   const correct = revealed && isCorrect(question, selected);
 
@@ -65,7 +67,7 @@ export function QuestionCard({ question, selected, onChange, revealed, number, t
                   <InlineMarkdown source={opt.text} />
                 </span>
                 {revealed && isRight && <span className="option-badge">Corretta</span>}
-                {revealed && isSel && !isRight && <span className="option-badge">La tua scelta</span>}
+                {revealed && isSel && !isRight && <span className="option-badge">{choiceLabel}</span>}
               </button>
             </li>
           );
