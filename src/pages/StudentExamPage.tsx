@@ -3,13 +3,11 @@ import { useParams } from 'react-router-dom';
 import type { Certification, Question } from '../types';
 import { domainTitle, getCert } from '../lib/catalog';
 import { formatDuration, scoreQuiz, withShuffledOptions } from '../lib/quiz';
-import { examQuestions, parseAssignedExam, resultLink, type AssignedExam, type StudentSubmission } from '../lib/teacher/exam';
-import { sealForTeacher } from '../lib/teacher/crypto';
-import { PUBLIC_KEY } from '../lib/teacher/config';
+import { examQuestions, parseAssignedExam, type AssignedExam } from '../lib/teacher/exam';
+import { submitResult, type SubmitOutcome } from '../lib/teacher/backend';
 import { QuestionCard } from '../components/QuestionCard';
 import { ProgressBar } from '../components/ProgressBar';
 import { EmptyState } from '../components/Layout';
-import { ShareLinks } from '../components/ShareLinks';
 import { accentProps } from '../lib/theme';
 
 /** Stato dell'esame salvato nel browser dell'alunno: sopravvive a un ricaricamento della pagina. */
@@ -18,10 +16,12 @@ interface Attempt {
   startedAt: string;
   answers: Record<string, string[]>;
   flagged: Record<string, boolean>;
-  /** presente dopo la consegna */
-  sealed?: string;
+  /** presenti dopo la consegna */
   submittedAt?: string;
   timeUp?: boolean;
+  durationSeconds?: number;
+  /** esito dell'invio al docente */
+  sent?: SubmitOutcome;
 }
 
 const storageKey = (id: string) => `menga-learn:esame:${id}`;
@@ -75,7 +75,7 @@ function StudentExam({ cert, exam }: { cert: Certification; exam: AssignedExam }
   const [attempt, setAttemptState] = useState<Attempt | null>(() => loadAttempt(exam.id));
   const [name, setName] = useState(exam.n ?? '');
   // le opzioni vengono mescolate una volta sola per sessione
-  const [questions] = useState<Question[]>(() => examQuestions(cert, exam).map((q) => withShuffledOptions(q)));
+  const [questions] = useState<Question[]>(() => examQuestions(cert, exam.q).map((q) => withShuffledOptions(q)));
 
   const setAttempt = useCallback(
     (fn: (a: Attempt) => Attempt) =>
@@ -122,7 +122,7 @@ function StudentExam({ cert, exam }: { cert: Certification; exam: AssignedExam }
           <ul className="small muted">
             <li>Puoi spostarti tra le domande e segnarle da rivedere prima di consegnare.</li>
             {exam.m > 0 && <li>Allo scadere del tempo l'esame viene consegnato automaticamente.</li>}
-            <li>Alla consegna riceverai un link da inviare al docente: contiene le tue risposte, cifrate.</li>
+            <li>Alla consegna le risposte arrivano direttamente al docente, che le valuterà.</li>
           </ul>
           <form
             className="stack"
@@ -146,7 +146,7 @@ function StudentExam({ cert, exam }: { cert: Certification; exam: AssignedExam }
     );
   }
 
-  if (attempt.sealed) return <Submitted cert={cert} exam={exam} attempt={attempt} questions={questions} />;
+  if (attempt.submittedAt) return <Submitted cert={cert} exam={exam} attempt={attempt} questions={questions} setAttempt={setAttempt} />;
   return <ExamRunner cert={cert} exam={exam} attempt={attempt} questions={questions} setAttempt={setAttempt} />;
 }
 
@@ -166,7 +166,6 @@ function ExamRunner({
   const [index, setIndex] = useState(0);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const started = new Date(attempt.startedAt).getTime();
   const limit = exam.m * 60;
   const [elapsed, setElapsed] = useState(() => Math.floor((Date.now() - started) / 1000));
@@ -178,26 +177,21 @@ function ExamRunner({
       finishing.current = true;
       setSending(true);
       const submittedAt = new Date().toISOString();
-      const submission: StudentSubmission = {
-        v: 1,
-        exam,
+      const durationSeconds = Math.round((Date.parse(submittedAt) - started) / 1000);
+      // le risposte sono bloccate subito; l'invio si può ritentare dalla pagina di consegna
+      setAttempt((a) => ({ ...a, submittedAt, timeUp, durationSeconds }));
+      const sent = await submitResult({
+        examId: exam.id,
         name: attempt.name,
         answers: attempt.answers,
         startedAt: attempt.startedAt,
         submittedAt,
-        durationSeconds: Math.round((Date.parse(submittedAt) - started) / 1000),
+        durationSeconds,
         timeUp,
-      };
-      try {
-        const sealed = await sealForTeacher(submission, PUBLIC_KEY);
-        setAttempt((a) => ({ ...a, sealed, submittedAt, timeUp }));
-        window.scrollTo(0, 0);
-      } catch {
-        finishing.current = false;
-        setError('Non è stato possibile preparare il risultato. Aggiorna il browser e riprova: le risposte sono salvate.');
-      } finally {
-        setSending(false);
-      }
+      });
+      setAttempt((a) => ({ ...a, sent }));
+      setSending(false);
+      window.scrollTo(0, 0);
     },
     [attempt, exam, setAttempt, started],
   );
@@ -282,7 +276,6 @@ function ExamRunner({
           <p className="small muted legend">
             <span className="dot answered" /> risposta data <span className="dot flagged" /> da rivedere
           </p>
-          {error && <p className="small error-text">{error}</p>}
           {confirmEnd ? (
             <div className="confirm">
               <p className="small">
@@ -309,13 +302,42 @@ function ExamRunner({
   );
 }
 
-function Submitted({ cert, exam, attempt, questions }: { cert: Certification; exam: AssignedExam; attempt: Attempt; questions: Question[] }) {
-  const link = resultLink(attempt.sealed!);
+function Submitted({
+  cert,
+  exam,
+  attempt,
+  questions,
+  setAttempt,
+}: {
+  cert: Certification;
+  exam: AssignedExam;
+  attempt: Attempt;
+  questions: Question[];
+  setAttempt: (fn: (a: Attempt) => Attempt) => void;
+}) {
+  const [retrying, setRetrying] = useState(false);
   const score = exam.s ? scoreQuiz(questions, attempt.answers, cert.exam.maxScore, cert.exam.passingScore) : null;
   const answered = questions.filter((x) => (attempt.answers[x.id] ?? []).length > 0).length;
+  const sent = attempt.sent;
+
+  async function retry() {
+    setRetrying(true);
+    const outcome = await submitResult({
+      examId: exam.id,
+      name: attempt.name,
+      answers: attempt.answers,
+      startedAt: attempt.startedAt,
+      submittedAt: attempt.submittedAt!,
+      durationSeconds: attempt.durationSeconds ?? 0,
+      timeUp: !!attempt.timeUp,
+    });
+    setAttempt((a) => ({ ...a, sent: outcome }));
+    setRetrying(false);
+  }
+
   return (
     <div className="student-done" {...accentProps(cert)}>
-      <section className="card result-head">
+      <section className={`card result-head ${sent === 'ok' || sent === 'already' ? 'ok' : sent ? 'ko' : ''}`}>
         <div>
           <h1 className="h2">Esame consegnato</h1>
           <p className="lead">
@@ -330,21 +352,33 @@ function Submitted({ cert, exam, attempt, questions }: { cert: Certification; ex
           )}
         </div>
       </section>
-      <section className="card">
-        <h2 className="h3">Ultimo passo: invia il risultato al docente</h2>
-        <p>
-          Il risultato non viene inviato da solo. Usa uno dei pulsanti qui sotto per mandare il link al docente: è cifrato
-          e solo il docente può aprirlo e leggerlo.
-        </p>
-        <ShareLinks
-          url={link}
-          title={`Risultato esame ${cert.code} · ${attempt.name}`}
-          message={`Ciao, ecco il risultato del mio esame ${cert.code} (${cert.title}).`}
-          email={exam.r}
-          whatsapp={exam.w}
-          showField={false}
-        />
-        <p className="small muted">Se chiudi la pagina puoi riaprire il link dell'esame per inviare di nuovo il risultato.</p>
+      <section className="card" role="status">
+        {!sent && <p>Invio del risultato al docente…</p>}
+        {(sent === 'ok' || sent === 'already') && (
+          <>
+            <h2 className="h3">Risultato inviato al docente ✓</h2>
+            <p className="muted">Non devi fare altro: il docente lo vedrà nella sua area e ti farà sapere la valutazione.</p>
+          </>
+        )}
+        {sent === 'offline' && (
+          <>
+            <h2 className="h3">Risultato non ancora inviato</h2>
+            <p>Sembra che tu non sia connesso a Internet. Le tue risposte sono salvate su questo dispositivo: riprova appena torni online.</p>
+          </>
+        )}
+        {sent === 'rejected' && (
+          <>
+            <h2 className="h3">Il docente non ha ricevuto il risultato</h2>
+            <p>
+              L’esame risulta già consegnato oppure il link non è più attivo. Riprova; se non funziona, avvisa il docente.
+            </p>
+          </>
+        )}
+        {(sent === 'offline' || sent === 'rejected') && (
+          <button className="btn primary" onClick={retry} disabled={retrying}>
+            {retrying ? 'Invio…' : 'Riprova l’invio'}
+          </button>
+        )}
       </section>
     </div>
   );

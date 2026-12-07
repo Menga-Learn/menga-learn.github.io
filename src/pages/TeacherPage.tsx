@@ -1,51 +1,88 @@
-import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { certifications } from '../content';
 import { areas } from '../content/areas';
 import { getCert } from '../lib/catalog';
-import { evaluate, extractResultCode, formatDate, type AssignedExam } from '../lib/teacher/exam';
-import { examInviteText, issueExam, teacher, useTeacher, type IssuedExam, type ReceivedResult } from '../lib/teacher/store';
+import { evaluate, examInviteText, formatDate } from '../lib/teacher/exam';
+import { deleteExam, issueExam, listExams, listResults, signOut, useAuth, type ExamRow, type IssuedExam, type ResultRow } from '../lib/teacher/backend';
 import { ShareLinks } from '../components/ShareLinks';
 import { CreatedLink } from '../components/CreatedLink';
-import { TeacherLogin } from '../components/TeacherLogin';
+import { TeacherGate } from '../components/TeacherGate';
 import { Breadcrumbs } from '../components/Layout';
 
-
 export function TeacherPage() {
-  const state = useTeacher();
-  if (!state.privateKey) return <TeacherLogin />;
+  return (
+    <TeacherGate>
+      <Dashboard />
+    </TeacherGate>
+  );
+}
+
+function Dashboard() {
+  const auth = useAuth();
+  const [exams, setExams] = useState<ExamRow[] | null>(null);
+  const [results, setResults] = useState<ResultRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [e, r] = await Promise.all([listExams(), listResults()]);
+      setExams(e);
+      setResults(r);
+    } catch {
+      setError('Impossibile caricare i dati. Controlla la connessione e riprova.');
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
   return (
     <div className="teacher">
       <Breadcrumbs items={[{ label: 'Certificazioni', to: '/' }, { label: 'Area docente' }]} />
       <div className="row between wrap">
         <div>
           <h1>Area docente</h1>
-          <p className="lead">Crea un esame, invia il link a un alunno e valuta il risultato che ti rimanda.</p>
+          <p className="lead">Crea un esame, invia il link a un alunno e valuta il risultato che ti arriva in automatico.</p>
         </div>
-        <button className="btn ghost" onClick={() => teacher.logout()}>
-          Esci da questo dispositivo
-        </button>
+        <div className="teacher-account">
+          <span className="small muted">{auth.email}</span>
+          <button className="btn ghost small" onClick={() => signOut()}>
+            Esci
+          </button>
+        </div>
       </div>
-      <NewExam />
-      <Results results={state.results} />
-      <Issued issued={state.issued} results={state.results} />
+      <NewExam onCreated={load} />
+      {error && (
+        <p className="error-text">
+          {error}{' '}
+          <button className="btn small" onClick={load}>
+            Riprova
+          </button>
+        </p>
+      )}
+      <Results results={results} exams={exams} loading={loading} onReload={load} />
+      <Issued exams={exams} results={results} onChange={load} />
     </div>
   );
 }
 
-function NewExam() {
+function NewExam({ onCreated }: { onCreated: () => void }) {
   const [params] = useSearchParams();
-  const state = useTeacher();
   const [certId, setCertId] = useState(() => getCert(params.get('cert') ?? '')?.id ?? certifications[0]?.id ?? '');
   const cert = getCert(certId);
   const [student, setStudent] = useState('');
   const [count, setCount] = useState<number | ''>('');
   const [minutes, setMinutes] = useState<number | ''>('');
   const [showScore, setShowScore] = useState(false);
-  const [email, setEmail] = useState(state.contact?.email ?? '');
-  const [whatsapp, setWhatsapp] = useState(state.contact?.whatsapp ?? '');
   const [created, setCreated] = useState<IssuedExam | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!cert) return null;
   const maxCount = cert.questions.length;
@@ -58,15 +95,20 @@ function NewExam() {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
-          teacher.setContact({ email: email.trim() || undefined, whatsapp: whatsapp.trim() || undefined });
-          const item = await issueExam(cert, {
-            student,
-            count: count === '' ? undefined : count,
-            minutes: minutes === '' ? undefined : minutes,
-            showScore,
-          });
-          setCreated(item);
-          setStudent('');
+          setError(null);
+          try {
+            const item = await issueExam(cert, {
+              student,
+              count: count === '' ? undefined : count,
+              minutes: minutes === '' ? undefined : minutes,
+              showScore,
+            });
+            setCreated(item);
+            setStudent('');
+            onCreated();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : 'Creazione non riuscita.');
+          }
           setBusy(false);
         }}
       >
@@ -125,72 +167,46 @@ function NewExam() {
           <input type="checkbox" checked={showScore} onChange={(e) => setShowScore(e.target.checked)} />
           <span>Mostra all'alunno il numero di risposte corrette alla consegna (le soluzioni restano nascoste)</span>
         </label>
-        <details className="wide">
-          <summary className="small">Dove ricevi i risultati</summary>
-          <p className="small muted">
-            Facoltativi: se li indichi, i pulsanti Email e WhatsApp dell'alunno avranno già te come destinatario. Restano
-            salvati solo su questo dispositivo e finiscono dentro i link che crei.
-          </p>
-          <div className="teacher-form">
-            <label className="field">
-              <span>La tua email</span>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Il tuo WhatsApp (con prefisso, es. +39…)</span>
-              <input type="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
-            </label>
-          </div>
-        </details>
         <div className="wide">
           <button className="btn primary" type="submit" disabled={busy}>
             {busy ? 'Creazione…' : 'Crea link d’esame'}
           </button>
         </div>
+        {error && <p className="small error-text wide">{error}</p>}
       </form>
       {created && <CreatedLink item={created} />}
     </section>
   );
 }
 
-function Results({ results }: { results: ReceivedResult[] }) {
-  const [code, setCode] = useState('');
-  const navigate = useNavigate();
+function Results({ results, exams, loading, onReload }: { results: ResultRow[] | null; exams: ExamRow[] | null; loading: boolean; onReload: () => void }) {
+  const byExam = new Map((exams ?? []).map((e) => [e.id, e]));
   return (
     <section className="card">
-      <h2 className="h3">Risultati ricevuti</h2>
-      <p className="small muted">
-        Quando un alunno ti invia il link del risultato, aprilo da questo dispositivo: lo trovi qui. Puoi anche incollarlo
-        qui sotto.
-      </p>
-      <form
-        className="row wrap paste-result"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const c = extractResultCode(code);
-          if (c) navigate(`/docente/risultato/${c}`);
-        }}
-      >
-        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Incolla il link del risultato" aria-label="Link del risultato" />
-        <button className="btn" type="submit" disabled={!code.trim()}>
-          Apri
+      <div className="row between wrap">
+        <h2 className="h3">Risultati ricevuti</h2>
+        <button className="btn ghost small" onClick={onReload} disabled={loading}>
+          {loading ? 'Aggiornamento…' : 'Aggiorna'}
         </button>
-      </form>
-      {results.length === 0 ? (
-        <p className="muted">Nessun risultato ancora.</p>
+      </div>
+      {results === null ? (
+        <p className="muted">{loading ? 'Caricamento…' : ''}</p>
+      ) : results.length === 0 ? (
+        <p className="muted">Nessun risultato ancora. Appena un alunno consegna, lo trovi qui.</p>
       ) : (
         <ul className="plain teacher-list">
           {results.map((r) => {
-            const cert = getCert(r.submission.exam.c);
-            const ev = cert ? evaluate(cert, r.submission) : null;
+            const exam = byExam.get(r.esame_id);
+            const cert = exam ? getCert(exam.cert_id) : undefined;
+            const ev = cert && exam ? evaluate(cert, exam.domande, r.risposte) : null;
             return (
-              <li key={r.key}>
-                <Link to={`/docente/r/${encodeURIComponent(r.key)}`} className="teacher-item">
+              <li key={r.id}>
+                <Link to={`/docente/r/${r.id}`} className="teacher-item">
                   <span>
-                    <strong>{r.submission.name || 'Alunno senza nome'}</strong>
+                    <strong>{r.alunno}</strong>
                     <span className="small muted">
                       {' '}
-                      · {cert?.code ?? r.submission.exam.c} · consegnato il {formatDate(r.submission.submittedAt)}
+                      · {cert?.code ?? exam?.cert_id ?? '—'} · consegnato il {formatDate(r.consegnato_il)}
                     </span>
                   </span>
                   <span className="row">
@@ -199,7 +215,7 @@ function Results({ results }: { results: ReceivedResult[] }) {
                         {ev.result.correct}/{ev.result.total} · {ev.result.scaled}
                       </span>
                     )}
-                    {r.grade ? <span className="pill">Voto: {r.grade}</span> : <span className="pill warn">Da valutare</span>}
+                    {r.voto ? <span className="pill">Voto: {r.voto}</span> : <span className="pill warn">Da valutare</span>}
                   </span>
                 </Link>
               </li>
@@ -211,21 +227,22 @@ function Results({ results }: { results: ReceivedResult[] }) {
   );
 }
 
-function Issued({ issued, results }: { issued: IssuedExam[]; results: ReceivedResult[] }) {
+function Issued({ exams, results, onChange }: { exams: ExamRow[] | null; results: ResultRow[] | null; onChange: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
-  if (issued.length === 0) return null;
-  const delivered = new Set(results.map((r) => r.submission.exam.id));
+  if (!exams || exams.length === 0) return null;
+  const delivered = new Set((results ?? []).map((r) => r.esame_id));
   return (
     <section className="card">
       <h2 className="h3">Link inviati</h2>
       <ul className="plain teacher-list">
-        {issued.map((it) => (
+        {exams.map((e) => (
           <IssuedRow
-            key={it.exam.id}
-            item={it}
-            delivered={delivered.has(it.exam.id)}
-            open={open === it.exam.id}
-            onToggle={() => setOpen(open === it.exam.id ? null : it.exam.id)}
+            key={e.id}
+            exam={e}
+            delivered={delivered.has(e.id)}
+            open={open === e.id}
+            onToggle={() => setOpen(open === e.id ? null : e.id)}
+            onChange={onChange}
           />
         ))}
       </ul>
@@ -233,30 +250,55 @@ function Issued({ issued, results }: { issued: IssuedExam[]; results: ReceivedRe
   );
 }
 
-function IssuedRow({ item, delivered, open, onToggle }: { item: IssuedExam; delivered: boolean; open: boolean; onToggle: () => void }) {
-  const cert = getCert(item.exam.c);
-  const e: AssignedExam = item.exam;
+function IssuedRow({ exam, delivered, open, onToggle, onChange }: { exam: ExamRow; delivered: boolean; open: boolean; onToggle: () => void; onChange: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const cert = getCert(exam.cert_id);
   return (
     <li>
       <div className="teacher-item">
         <span>
-          <strong>{e.n || 'Alunno senza nome'}</strong>
+          <strong>{exam.alunno || 'Alunno senza nome'}</strong>
           <span className="small muted">
             {' '}
-            · {cert?.code ?? e.c} · {e.q.length} domande · creato il {formatDate(e.t)}
+            · {cert?.code ?? exam.cert_id} · {exam.domande.length} domande · creato il {formatDate(exam.creato_il)}
           </span>
         </span>
-        <span className="row">
+        <span className="row wrap">
           <span className={`pill ${delivered ? 'ok' : ''}`}>{delivered ? 'Consegnato' : 'In attesa'}</span>
-          <button className="btn ghost small" onClick={onToggle} aria-expanded={open}>
-            {open ? 'Chiudi' : 'Invia di nuovo'}
-          </button>
-          <button className="btn ghost small" onClick={() => teacher.removeIssued(e.id)} aria-label="Elimina dalla lista">
-            Elimina
-          </button>
+          {!delivered && (
+            <button className="btn ghost small" onClick={onToggle} aria-expanded={open}>
+              {open ? 'Chiudi' : 'Invia di nuovo'}
+            </button>
+          )}
+          {confirm ? (
+            <>
+              <button
+                className="btn danger small"
+                onClick={async () => {
+                  await deleteExam(exam.id).catch(() => {});
+                  onChange();
+                }}
+              >
+                {delivered ? 'Elimina anche il risultato' : 'Conferma'}
+              </button>
+              <button className="btn ghost small" onClick={() => setConfirm(false)}>
+                Annulla
+              </button>
+            </>
+          ) : (
+            <button className="btn ghost small" onClick={() => setConfirm(true)}>
+              Elimina
+            </button>
+          )}
         </span>
       </div>
-      {open && cert && <ShareLinks url={item.link} title={`Esame ${cert.code} su Menga Learn`} message={examInviteText(cert, e)} />}
+      {open && cert && (
+        <ShareLinks
+          url={exam.link}
+          title={`Esame ${cert.code} su Menga Learn`}
+          message={examInviteText(cert, { n: exam.alunno ?? undefined, m: exam.minuti, q: exam.domande })}
+        />
+      )}
     </li>
   );
 }

@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Certification } from '../types';
-import { issueExam, useIsAdmin, type IssuedExam } from '../lib/teacher/store';
+import { issueExam, useIsTeacher, type IssuedExam } from '../lib/teacher/backend';
 import { CreatedLink } from './CreatedLink';
 
 /** Solo per il docente: crea con un clic il link a un esame di questa certificazione. */
 export function TeacherQuickShare({ cert }: { cert: Certification }) {
-  const isAdmin = useIsAdmin();
+  const isTeacher = useIsTeacher();
   const [item, setItem] = useState<IssuedExam | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!isAdmin) return null;
+  const [error, setError] = useState<string | null>(null);
+  if (!isTeacher) return null;
   return (
     <div className="card teacher-cta">
       <div className="row between wrap">
@@ -20,17 +21,23 @@ export function TeacherQuickShare({ cert }: { cert: Certification }) {
             disabled={busy}
             onClick={async () => {
               setBusy(true);
-              setItem(await issueExam(cert));
+              setError(null);
+              try {
+                setItem(await issueExam(cert));
+              } catch (e) {
+                setError(e instanceof Error ? e.message : 'Errore');
+              }
               setBusy(false);
             }}
           >
-            {item ? 'Crea un altro link' : 'Condividi un esame con un alunno'}
+            {busy ? 'Creazione…' : item ? 'Crea un altro link' : 'Condividi un esame con un alunno'}
           </button>
           <Link className="btn ghost small" to={`/docente?cert=${cert.id}`}>
             Personalizza
           </Link>
         </div>
       </div>
+      {error && <p className="small error-text">{error}</p>}
       {item && <CreatedLink item={item} />}
     </div>
   );

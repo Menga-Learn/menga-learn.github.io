@@ -1,10 +1,11 @@
 import type { Certification, Question } from '../../types';
 import { pickExamQuestions, scoreQuiz, type QuizResult } from '../quiz';
-import { packJson, unpackJson } from './crypto';
+import { packJson, unpackJson } from './codec';
 
 /**
  * Esame assegnato a un alunno. Viaggia nel link (`#/esame/<codice>`): contiene solo
- * gli id delle domande, i testi restano nell'app.
+ * gli id delle domande, i testi restano nell'app. Lo stesso esame è registrato su Supabase
+ * (tabella `ml_esami`) perché l'alunno possa consegnare il risultato.
  */
 export interface AssignedExam {
   v: 1;
@@ -22,17 +23,11 @@ export interface AssignedExam {
   s?: boolean;
   /** data di creazione (ISO) */
   t: string;
-  /** email del docente a cui inviare il risultato (facoltativa) */
-  r?: string;
-  /** numero WhatsApp del docente, solo cifre con prefisso internazionale (facoltativo) */
-  w?: string;
 }
 
-/** Risultato consegnato dall'alunno, cifrato per il docente. */
+/** Risultato consegnato dall'alunno. */
 export interface StudentSubmission {
-  v: 1;
-  exam: AssignedExam;
-  /** nome dichiarato dall'alunno */
+  examId: string;
   name: string;
   /** risposte: id domanda → id opzioni scelte */
   answers: Record<string, string[]>;
@@ -44,28 +39,17 @@ export interface StudentSubmission {
 }
 
 export function randomId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  return [...bytes].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 10);
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return [...bytes].map((b) => (b % 36).toString(36)).join('');
 }
 
 export function createAssignedExam(
   cert: Certification,
-  opts: {
-    count?: number;
-    minutes?: number;
-    student?: string;
-    showScore?: boolean;
-    email?: string;
-    whatsapp?: string;
-    now?: Date;
-    random?: () => number;
-  } = {},
+  opts: { count?: number; minutes?: number; student?: string; showScore?: boolean; now?: Date; random?: () => number } = {},
 ): AssignedExam {
   const count = Math.min(cert.questions.length, Math.max(1, opts.count ?? cert.exam.simulationQuestions));
   const questions = pickExamQuestions(cert, count, opts.random);
   const student = opts.student?.trim();
-  const email = opts.email?.trim();
-  const whatsapp = normalizePhone(opts.whatsapp ?? '');
   return {
     v: 1,
     id: randomId(),
@@ -75,24 +59,18 @@ export function createAssignedExam(
     ...(student ? { n: student } : {}),
     ...(opts.showScore ? { s: true } : {}),
     t: (opts.now ?? new Date()).toISOString(),
-    ...(email ? { r: email } : {}),
-    ...(whatsapp ? { w: whatsapp } : {}),
   };
 }
 
-/** Link pubblico dell'esame, a partire dall'indirizzo della pagina corrente. */
-export async function examLink(exam: AssignedExam, base = currentBase()): Promise<string> {
-  return `${base}#/esame/${await packJson(exam)}`;
-}
-
-/** Link che apre il risultato nella sezione docente. */
-export function resultLink(sealed: string, base = currentBase()): string {
-  return `${base}#/docente/risultato/${sealed}`;
-}
-
-function currentBase(): string {
+/** Indirizzo dell'app (senza hash), es. https://menga-learn.github.io/ */
+export function appBase(): string {
   const { origin, pathname } = globalThis.location;
   return origin + pathname;
+}
+
+/** Link pubblico dell'esame. */
+export async function examLink(exam: AssignedExam, base = appBase()): Promise<string> {
+  return `${base}#/esame/${await packJson(exam)}`;
 }
 
 export async function parseAssignedExam(code: string): Promise<AssignedExam> {
@@ -100,50 +78,43 @@ export async function parseAssignedExam(code: string): Promise<AssignedExam> {
   try {
     e = await unpackJson<AssignedExam>(code);
   } catch {
-    throw new Error('Il link dell\'esame non è valido o è incompleto. Chiedi al docente di inviartelo di nuovo.');
+    throw new Error("Il link dell'esame non è valido o è incompleto. Chiedi al docente di inviartelo di nuovo.");
   }
-  if (!e || e.v !== 1 || typeof e.c !== 'string' || !Array.isArray(e.q) || e.q.length === 0) {
-    throw new Error('Il link dell\'esame non è valido.');
+  if (!e || e.v !== 1 || typeof e.id !== 'string' || typeof e.c !== 'string' || !Array.isArray(e.q) || e.q.length === 0) {
+    throw new Error("Il link dell'esame non è valido.");
   }
   return e;
 }
 
-/** Domande dell'esame, nell'ordine del link. Quelle non più presenti nella banca vengono saltate. */
-export function examQuestions(cert: Certification, exam: AssignedExam): Question[] {
+/** Domande dell'esame, nell'ordine indicato. Quelle non più presenti nella banca vengono saltate. */
+export function examQuestions(cert: Certification, questionIds: readonly string[]): Question[] {
   const byId = new Map(cert.questions.map((q) => [q.id, q]));
-  return exam.q.map((id) => byId.get(id)).filter((q): q is Question => !!q);
-}
-
-/** Estrae il codice cifrato da un link incollato (o restituisce il testo così com'è). */
-export function extractResultCode(text: string): string {
-  const t = text.trim();
-  const m = t.match(/risultato\/([A-Za-z0-9_-]+)/);
-  return m ? m[1] : t.replace(/\s+/g, '');
+  return questionIds.map((id) => byId.get(id)).filter((q): q is Question => !!q);
 }
 
 export interface Evaluation {
   result: QuizResult;
   questions: Question[];
-  /** domande del link non più presenti nella banca domande */
+  /** domande dell'esame non più presenti nella banca domande */
   missing: number;
 }
 
-export function evaluate(cert: Certification, sub: StudentSubmission): Evaluation {
-  const questions = examQuestions(cert, sub.exam);
-  const scored = scoreQuiz(questions, sub.answers, cert.exam.maxScore, cert.exam.passingScore);
+export function evaluate(cert: Certification, questionIds: readonly string[], answers: Record<string, string[]>): Evaluation {
+  const questions = examQuestions(cert, questionIds);
+  const scored = scoreQuiz(questions, answers, cert.exam.maxScore, cert.exam.passingScore);
   const order = cert.domains.map((d) => d.id);
   return {
     result: { ...scored, byDomain: [...scored.byDomain].sort((a, b) => order.indexOf(a.domainId) - order.indexOf(b.domainId)) },
     questions,
-    missing: sub.exam.q.length - questions.length,
+    missing: questionIds.length - questions.length,
   };
-}
-
-/** "+39 333 123 4567" → "393331234567" (formato richiesto da wa.me). */
-export function normalizePhone(text: string): string {
-  const digits = text.replace(/[^\d+]/g, '').replace(/^00/, '+');
-  return digits.replace(/\D/g, '');
 }
 
 const dateFmt = new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
 export const formatDate = (iso: string) => dateFmt.format(new Date(iso));
+
+export function examInviteText(cert: Certification, exam: Pick<AssignedExam, 'n' | 'm' | 'q'>): string {
+  const who = exam.n ? `Ciao ${exam.n}, ` : 'Ciao, ';
+  const time = exam.m > 0 ? ` e hai ${exam.m} minuti` : '';
+  return `${who}ecco il tuo esame ${cert.code} (${cert.title}) su Menga Learn: sono ${exam.q.length} domande${time}. Alla consegna il risultato mi arriva in automatico.`;
+}

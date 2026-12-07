@@ -10,7 +10,7 @@ import { InfoPage } from './pages/InfoPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { StudentExamPage } from './pages/StudentExamPage';
 import { TeacherPage } from './pages/TeacherPage';
-import { TeacherOpenResultPage, TeacherReviewPage } from './pages/TeacherResultPage';
+import { TeacherReviewPage } from './pages/TeacherResultPage';
 
 // HashRouter: l'app è statica e funziona su qualunque hosting (anche GitHub Pages) senza configurare il server.
 export function App() {
@@ -27,8 +27,7 @@ export function App() {
           <Route path="c/:certId/domande/sessione" element={<QuizSessionPage />} />
           <Route path="esame/:code" element={<StudentExamPage />} />
           <Route path="docente" element={<TeacherPage />} />
-          <Route path="docente/risultato/:code" element={<TeacherOpenResultPage />} />
-          <Route path="docente/r/:key" element={<TeacherReviewPage />} />
+          <Route path="docente/r/:id" element={<TeacherReviewPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
