@@ -70,10 +70,10 @@ describe('area docente: consegna', () => {
 describe('area docente: regole del database', () => {
   const sql = readFileSync(new URL('../../../supabase/area-docente.sql', import.meta.url), 'utf8');
   it('tutte le tabelle hanno RLS attiva', () => {
-    for (const t of ['docenti', 'esami', 'risultati']) expect(sql).toContain(`alter table public.${t} enable row level security`);
+    for (const t of ['ml_docenti', 'ml_esami', 'ml_risultati']) expect(sql).toContain(`alter table public.${t} enable row level security`);
   });
   it("l'alunno può solo inserire e solo su esami aperti", () => {
-    expect(sql).toMatch(/for insert to anon, authenticated with check \(public\.esame_aperto\(esame_id\)/);
-    expect(sql).toContain('revoke select, update, delete on public.risultati from anon');
+    expect(sql).toMatch(/for insert to anon, authenticated with check \(public\.ml_esame_aperto\(esame_id\)/);
+    expect(sql).toContain('revoke select, update, delete on public.ml_risultati from anon');
   });
 });

@@ -6,7 +6,7 @@ import { appBase, createAssignedExam, examLink, type AssignedExam, type StudentS
 
 /**
  * Collegamento a Supabase per l'area docente.
- * - Il docente entra con Google (Supabase Auth); è docente se la sua email è nella tabella `docenti`.
+ * - Il docente entra con Google (Supabase Auth); è docente se la sua email è nella tabella `ml_docenti`.
  * - L'alunno non fa login: consegna il risultato con una semplice richiesta REST, permessa dalle regole RLS
  *   solo per un esame esistente e non ancora consegnato.
  * La libreria Supabase viene caricata solo quando serve (docente), così l'app resta leggera per tutti.
@@ -65,7 +65,7 @@ async function refreshRole(client: SupabaseClient) {
   const { data } = await client.auth.getSession();
   const email = data.session?.user.email;
   if (!data.session) return setAuth({ status: 'guest' });
-  const { data: ok, error } = await client.rpc('is_docente');
+  const { data: ok, error } = await client.rpc('ml_is_docente');
   if (error) return setAuth({ status: 'guest', error: 'Impossibile verificare il profilo docente. Riprova più tardi.' });
   setAuth({ status: ok ? 'teacher' : 'notTeacher', email });
 }
@@ -171,7 +171,7 @@ export async function issueExam(
   const exam = createAssignedExam(cert, opts);
   const link = await examLink(exam);
   const client = await getClient();
-  const { error } = await client.from('esami').insert({
+  const { error } = await client.from('ml_esami').insert({
     id: exam.id,
     cert_id: exam.c,
     domande: exam.q,
@@ -186,29 +186,29 @@ export async function issueExam(
 
 export async function listExams(): Promise<ExamRow[]> {
   const client = await getClient();
-  const { data, error } = await client.from('esami').select('*').order('creato_il', { ascending: false }).limit(200);
+  const { data, error } = await client.from('ml_esami').select('*').order('creato_il', { ascending: false }).limit(200);
   fail(error);
   return data as ExamRow[];
 }
 
 export async function deleteExam(id: string) {
   const client = await getClient();
-  fail((await client.from('esami').delete().eq('id', id)).error);
+  fail((await client.from('ml_esami').delete().eq('id', id)).error);
 }
 
 export async function listResults(): Promise<ResultRow[]> {
   const client = await getClient();
-  const { data, error } = await client.from('risultati').select('*').order('consegnato_il', { ascending: false }).limit(200);
+  const { data, error } = await client.from('ml_risultati').select('*').order('consegnato_il', { ascending: false }).limit(200);
   fail(error);
   return data as ResultRow[];
 }
 
 export async function getResult(id: string): Promise<{ result: ResultRow; exam: ExamRow } | null> {
   const client = await getClient();
-  const { data, error } = await client.from('risultati').select('*').eq('id', id).maybeSingle();
+  const { data, error } = await client.from('ml_risultati').select('*').eq('id', id).maybeSingle();
   fail(error);
   if (!data) return null;
-  const ex = await client.from('esami').select('*').eq('id', (data as ResultRow).esame_id).maybeSingle();
+  const ex = await client.from('ml_esami').select('*').eq('id', (data as ResultRow).esame_id).maybeSingle();
   fail(ex.error);
   return ex.data ? { result: data as ResultRow, exam: ex.data as ExamRow } : null;
 }
@@ -216,14 +216,14 @@ export async function getResult(id: string): Promise<{ result: ResultRow; exam: 
 export async function saveEvaluation(id: string, voto: string, note: string) {
   const client = await getClient();
   fail(
-    (await client.from('risultati').update({ voto: voto || null, note: note || null, valutato_il: new Date().toISOString() }).eq('id', id))
+    (await client.from('ml_risultati').update({ voto: voto || null, note: note || null, valutato_il: new Date().toISOString() }).eq('id', id))
       .error,
   );
 }
 
 export async function deleteResult(id: string) {
   const client = await getClient();
-  fail((await client.from('risultati').delete().eq('id', id)).error);
+  fail((await client.from('ml_risultati').delete().eq('id', id)).error);
 }
 
 /* ------------------------ consegna dell'alunno ----------------------- */
@@ -234,7 +234,7 @@ export type SubmitOutcome = 'ok' | 'already' | 'rejected' | 'offline';
 export async function submitResult(sub: StudentSubmission, fetchImpl: typeof fetch = fetch): Promise<SubmitOutcome> {
   if (!backendConfigured()) return 'rejected';
   try {
-    const res = await fetchImpl(`${SUPABASE_URL}/rest/v1/risultati`, {
+    const res = await fetchImpl(`${SUPABASE_URL}/rest/v1/ml_risultati`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_ANON_KEY,

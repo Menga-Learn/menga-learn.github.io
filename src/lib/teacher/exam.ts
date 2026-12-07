@@ -5,7 +5,7 @@ import { packJson, unpackJson } from './codec';
 /**
  * Esame assegnato a un alunno. Viaggia nel link (`#/esame/<codice>`): contiene solo
  * gli id delle domande, i testi restano nell'app. Lo stesso esame è registrato su Supabase
- * (tabella `esami`) perché l'alunno possa consegnare il risultato.
+ * (tabella `ml_esami`) perché l'alunno possa consegnare il risultato.
  */
 export interface AssignedExam {
   v: 1;

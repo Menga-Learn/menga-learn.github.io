@@ -16,18 +16,21 @@ Il docente entra con Google; i risultati arrivano in automatico tramite Supabase
 
 ## Configurazione (una volta)
 
-1. Crea un progetto su supabase.com.
-2. In Google Cloud crea un ID client OAuth di tipo "Applicazione web" con URI di reindirizzamento
-   `https://<progetto>.supabase.co/auth/v1/callback`.
-3. In Supabase: Authentication → Providers → Google (Client ID e Secret di Google); Authentication → URL Configuration:
-   Site URL `https://menga-learn.github.io`, Redirect URLs `https://menga-learn.github.io/**`.
-4. SQL Editor: esegui `supabase/area-docente.sql`, poi `insert into public.docenti (email) values ('<email Google del docente>');`
-5. Inserisci Project URL e chiave anon/publishable in `src/lib/teacher/supabaseConfig.ts`.
+Le tabelle stanno nel progetto Supabase già usato da Menga Dress (il piano gratuito ammette 2 progetti):
+hanno tutte il prefisso `ml_`, così non si mescolano con quelle di Menga Dress.
+
+1. In Google Cloud, nell'ID client OAuth usato dal progetto Supabase, l'URI di reindirizzamento
+   `https://<progetto>.supabase.co/auth/v1/callback` è lo stesso: non serve aggiungerne altri.
+2. In Supabase: Authentication → Providers → Google attivo (se Menga Dress lo usa già, non va toccato);
+   Authentication → URL Configuration → Redirect URLs: **aggiungi** `https://menga-learn.github.io/**`
+   senza cambiare il Site URL di Menga Dress.
+3. SQL Editor: esegui `supabase/area-docente.sql`, poi `insert into public.ml_docenti (email) values ('<email Google del docente>');`
+4. Inserisci Project URL e chiave anon/publishable in `src/lib/teacher/supabaseConfig.ts`.
 
 ## Sicurezza
 
 - URL e chiave anon sono pubblici per natura; i dati sono protetti dalle regole RLS:
-  - solo un'email presente in `docenti` può leggere e modificare esami e risultati;
+  - solo un'email presente in `ml_docenti` può leggere e modificare esami e risultati;
   - chiunque (l'alunno senza login) può solo **inserire** un risultato per un esame esistente e non ancora consegnato.
 - La chiave `service_role` non va mai nel codice.
 - Le domande e le soluzioni sono nel codice del sito, come per il resto dell'app: il sistema è pensato per la

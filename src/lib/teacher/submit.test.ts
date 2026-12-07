@@ -18,7 +18,7 @@ describe('consegna del risultato a Supabase', () => {
     const f = vi.fn(async () => new Response(null, { status: 201 }));
     expect(await submitResult(sub, f as unknown as typeof fetch)).toBe('ok');
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('https://demo.supabase.co/rest/v1/risultati');
+    expect(url).toBe('https://demo.supabase.co/rest/v1/ml_risultati');
     expect((init.headers as Record<string, string>).apikey).toBe('chiave-anon');
     expect(JSON.parse(init.body as string)).toMatchObject({ esame_id: 'abc', alunno: 'Marco', tempo_scaduto: true, risposte: { q1: ['a'] } });
   });
