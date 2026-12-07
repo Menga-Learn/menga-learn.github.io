@@ -1,7 +1,11 @@
 # Area docente
 
-Sezione riservata al docente per assegnare un esame a un alunno e valutarne il risultato.
-Il docente entra con Google; i risultati arrivano in automatico tramite Supabase.
+Chiunque può entrare con Google (pulsante **Accedi** in alto): i progressi di studio vengono salvati sul suo
+account (`ml_progressi`) e uniti, al primo accesso, a quelli già presenti nel browser.
+
+L'area docente serve ad assegnare un esame a un alunno e valutarne il risultato. Un utente è docente di un corso
+se la sua email è in `ml_docenti` con quel corso (`cert_id`, ad esempio `pl-300`) oppure con `*` per tutti i corsi:
+vede e crea solo esami e risultati dei suoi corsi.
 
 ## Come si usa
 
@@ -24,13 +28,15 @@ hanno tutte il prefisso `ml_`, così non si mescolano con quelle di Menga Dress.
 2. In Supabase: Authentication → Providers → Google attivo (se Menga Dress lo usa già, non va toccato);
    Authentication → URL Configuration → Redirect URLs: **aggiungi** `https://menga-learn.github.io/**`
    senza cambiare il Site URL di Menga Dress.
-3. SQL Editor: esegui `supabase/area-docente.sql`, poi `insert into public.ml_docenti (email) values ('<email Google del docente>');`
+3. SQL Editor: esegui `supabase/area-docente.sql` (si può rieseguire: aggiorna anche le versioni precedenti), poi
+   `insert into public.ml_docenti (email, cert_id) values ('<email Google>', '*');` oppure con l'id di un corso.
 4. Inserisci Project URL e chiave anon/publishable in `src/lib/teacher/supabaseConfig.ts`.
 
 ## Sicurezza
 
 - URL e chiave anon sono pubblici per natura; i dati sono protetti dalle regole RLS:
-  - solo un'email presente in `ml_docenti` può leggere e modificare esami e risultati;
+  - un docente legge e modifica solo esami e risultati dei corsi per cui è in `ml_docenti`;
+  - ogni utente legge e scrive solo la propria riga di `ml_progressi`;
   - chiunque (l'alunno senza login) può solo **inserire** un risultato per un esame esistente e non ancora consegnato.
 - La chiave `service_role` non va mai nel codice.
 - Le domande e le soluzioni sono nel codice del sito, come per il resto dell'app: il sistema è pensato per la

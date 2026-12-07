@@ -4,7 +4,7 @@ import { certifications } from '../content';
 import { areas } from '../content/areas';
 import { getCert } from '../lib/catalog';
 import { evaluate, examInviteText, formatDate } from '../lib/teacher/exam';
-import { deleteExam, issueExam, listExams, listResults, signOut, useAuth, type ExamRow, type IssuedExam, type ResultRow } from '../lib/teacher/backend';
+import { canTeach, deleteExam, issueExam, listExams, listResults, signOut, useAuth, type ExamRow, type IssuedExam, type ResultRow } from '../lib/teacher/backend';
 import { ShareLinks } from '../components/ShareLinks';
 import { CreatedLink } from '../components/CreatedLink';
 import { TeacherGate } from '../components/TeacherGate';
@@ -74,7 +74,12 @@ function Dashboard() {
 
 function NewExam({ onCreated }: { onCreated: () => void }) {
   const [params] = useSearchParams();
-  const [certId, setCertId] = useState(() => getCert(params.get('cert') ?? '')?.id ?? certifications[0]?.id ?? '');
+  const auth = useAuth();
+  const mine = certifications.filter((c) => canTeach(auth, c.id));
+  const [certId, setCertId] = useState(() => {
+    const wanted = getCert(params.get('cert') ?? '');
+    return (wanted && canTeach(auth, wanted.id) ? wanted.id : mine[0]?.id) ?? '';
+  });
   const cert = getCert(certId);
   const [student, setStudent] = useState('');
   const [count, setCount] = useState<number | ''>('');
@@ -124,7 +129,7 @@ function NewExam({ onCreated }: { onCreated: () => void }) {
             }}
           >
             {areas.map((a) => {
-              const list = certifications.filter((c) => c.area === a.id);
+              const list = mine.filter((c) => c.area === a.id);
               return list.length === 0 ? null : (
                 <optgroup key={a.id} label={a.name}>
                   {list.map((c) => (

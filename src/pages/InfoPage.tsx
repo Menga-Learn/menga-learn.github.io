@@ -59,8 +59,10 @@ export function InfoPage() {
       </p>
       <h2>I tuoi dati</h2>
       <p>
-        L'avanzamento è salvato solo in questo browser e a questo indirizzo. Per portarlo su un altro dispositivo, su un
-        altro browser o su un nuovo indirizzo dell'app, esporta un backup e importalo dall'altra parte.
+        L'avanzamento è salvato in questo browser. Se entri con Google (pulsante <strong>Accedi</strong> in alto) viene
+        salvato anche sul tuo account e lo ritrovi su ogni dispositivo: al primo accesso i progressi di questo browser
+        vengono uniti a quelli dell'account, senza perdere nulla. Senza account puoi comunque esportare un backup e
+        importarlo dall'altra parte.
       </p>
       <div className="card stack backup">
         <div className="row wrap">
