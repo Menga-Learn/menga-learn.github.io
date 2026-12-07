@@ -81,6 +81,12 @@ export function Layout() {
         <div className="container small muted">
           Contenuti originali a scopo di studio. Non affiliato a Microsoft né ad altri enti certificatori; le domande
           non provengono dagli esami reali.
+          {!isAdmin && (
+            <>
+              {' · '}
+              <Link to="/docente">Area docente</Link>
+            </>
+          )}
         </div>
       </footer>
     </div>
