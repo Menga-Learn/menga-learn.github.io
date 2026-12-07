@@ -70,10 +70,18 @@ describe('area docente: consegna', () => {
 describe('area docente: regole del database', () => {
   const sql = readFileSync(new URL('../../../supabase/area-docente.sql', import.meta.url), 'utf8');
   it('tutte le tabelle hanno RLS attiva', () => {
-    for (const t of ['ml_docenti', 'ml_esami', 'ml_risultati']) expect(sql).toContain(`alter table public.${t} enable row level security`);
+    for (const t of ['ml_docenti', 'ml_esami', 'ml_risultati', 'ml_progressi']) expect(sql).toContain(`alter table public.${t} enable row level security`);
   });
   it("l'alunno può solo inserire e solo su esami aperti", () => {
     expect(sql).toMatch(/for insert to anon, authenticated with check \(public\.ml_esame_aperto\(esame_id\)/);
     expect(sql).toContain('revoke select, update, delete on public.ml_risultati from anon');
+  });
+  it('il docente vede solo i propri corsi', () => {
+    expect(sql).toContain('using (public.ml_is_docente_di(cert_id)) with check (public.ml_is_docente_di(cert_id))');
+    expect(sql).toContain('using (public.ml_docente_di_esame(esame_id)) with check (public.ml_docente_di_esame(esame_id))');
+  });
+  it('ogni utente legge e scrive solo i propri progressi', () => {
+    expect(sql).toContain('using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))');
+    expect(sql).toContain('revoke all on public.ml_progressi from anon');
   });
 });

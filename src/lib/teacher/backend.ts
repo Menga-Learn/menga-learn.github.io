@@ -2,14 +2,17 @@ import { useSyncExternalStore } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Certification } from '../../types';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './supabaseConfig';
+import { startProgressSync, stopProgressSync } from '../progressSync';
+import type { ProgressState } from '../progress';
 import { appBase, createAssignedExam, examLink, type AssignedExam, type StudentSubmission } from './exam';
 
 /**
- * Collegamento a Supabase per l'area docente.
- * - Il docente entra con Google (Supabase Auth); è docente se la sua email è nella tabella `ml_docenti`.
+ * Collegamento a Supabase: accesso con Google e area docente.
+ * - Chiunque può entrare con Google (Supabase Auth): i progressi vengono salvati sul suo account (`ml_progressi`).
+ * - È docente di un corso se la sua email è nella tabella `ml_docenti` con quel corso (o '*' per tutti).
  * - L'alunno non fa login: consegna il risultato con una semplice richiesta REST, permessa dalle regole RLS
  *   solo per un esame esistente e non ancora consegnato.
- * La libreria Supabase viene caricata solo quando serve (docente), così l'app resta leggera per tutti.
+ * La libreria Supabase viene caricata solo quando serve (accesso), così l'app resta leggera per tutti.
  */
 
 export const backendConfigured = () => !!SUPABASE_URL && !!SUPABASE_ANON_KEY;
@@ -35,13 +38,14 @@ export type AuthStatus =
   | 'loading'
   /** nessun accesso */
   | 'guest'
-  /** accesso con Google ma email non abilitata */
-  | 'notTeacher'
-  | 'teacher';
+  /** accesso con Google (alunno; docente se `courses` non è vuoto) */
+  | 'user';
 
 export interface AuthState {
   status: AuthStatus;
   email?: string;
+  /** corsi in cui è docente: id delle certificazioni, '*' = tutti */
+  courses?: string[];
   error?: string;
 }
 
@@ -61,16 +65,43 @@ const hasStoredSession = () => {
   }
 };
 
-async function refreshRole(client: SupabaseClient) {
-  const { data } = await client.auth.getSession();
-  const email = data.session?.user.email;
-  if (!data.session) return setAuth({ status: 'guest' });
-  const { data: ok, error } = await client.rpc('ml_is_docente');
-  if (error) return setAuth({ status: 'guest', error: 'Impossibile verificare il profilo docente. Riprova più tardi.' });
-  setAuth({ status: ok ? 'teacher' : 'notTeacher', email });
+function progressRemote(client: SupabaseClient, userId: string) {
+  return {
+    async load() {
+      const { data, error } = await client.from('ml_progressi').select('dati').eq('user_id', userId).maybeSingle();
+      fail(error);
+      return (data as { dati: unknown } | null)?.dati ?? null;
+    },
+    async save(state: ProgressState) {
+      fail((await client.from('ml_progressi').upsert({ user_id: userId, dati: state, aggiornato_il: new Date().toISOString() })).error);
+    },
+  };
 }
 
-/** Da chiamare all'avvio: riconosce il docente già entrato e completa il ritorno dal login Google. */
+let syncedUser: string | null = null;
+
+async function refreshRole(client: SupabaseClient) {
+  const { data } = await client.auth.getSession();
+  const user = data.session?.user;
+  if (!user) {
+    syncedUser = null;
+    void stopProgressSync();
+    return setAuth({ status: 'guest' });
+  }
+  if (syncedUser !== user.id) {
+    syncedUser = user.id;
+    void startProgressSync(progressRemote(client, user.id));
+  }
+  const { data: courses, error } = await client.rpc('ml_corsi_docente');
+  setAuth({
+    status: 'user',
+    email: user.email,
+    courses: Array.isArray(courses) ? (courses as string[]) : [],
+    error: error ? 'Impossibile verificare il profilo docente. Riprova più tardi.' : undefined,
+  });
+}
+
+/** Da chiamare all'avvio: riconosce l'utente già entrato e completa il ritorno dal login Google. */
 export async function initAuth() {
   if (!backendConfigured()) return;
   const url = new URL(globalThis.location.href);
@@ -81,13 +112,17 @@ export async function initAuth() {
     if (returning) {
       // aspetta lo scambio del codice PKCE, poi ripulisce l'indirizzo
       await client.auth.getSession();
-      const back = sessionStorage.getItem(RETURN_KEY) ?? '#/docente';
+      const back = sessionStorage.getItem(RETURN_KEY) ?? '#/';
       sessionStorage.removeItem(RETURN_KEY);
       history.replaceState(null, '', appBase().split('?')[0] + back);
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     }
     client.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') setAuth({ status: 'guest' });
+      if (event === 'SIGNED_OUT') {
+        syncedUser = null;
+        void stopProgressSync();
+        setAuth({ status: 'guest' });
+      }
       if (event === 'SIGNED_IN') void refreshRole(client);
     });
     await refreshRole(client);
@@ -99,7 +134,7 @@ export async function initAuth() {
 export async function signInWithGoogle() {
   const client = await getClient();
   try {
-    sessionStorage.setItem(RETURN_KEY, globalThis.location.hash || '#/docente');
+    sessionStorage.setItem(RETURN_KEY, globalThis.location.hash || '#/');
   } catch {
     /* ignora */
   }
@@ -109,6 +144,8 @@ export async function signInWithGoogle() {
 
 export async function signOut() {
   const client = await getClient();
+  await stopProgressSync(); // salva l'ultima modifica prima di uscire
+  syncedUser = null;
   await client.auth.signOut();
   setAuth({ status: 'guest' });
 }
@@ -125,7 +162,13 @@ export function useAuth(): AuthState {
   return useSyncExternalStore(authStore.subscribe, authStore.get, authStore.get);
 }
 
-export const useIsTeacher = () => useAuth().status === 'teacher';
+/** Docente di quel corso (o di almeno un corso, se non indicato). */
+export function canTeach(a: AuthState, certId?: string): boolean {
+  const c = a.status === 'user' ? (a.courses ?? []) : [];
+  return certId ? c.includes('*') || c.includes(certId) : c.length > 0;
+}
+
+export const useIsTeacher = (certId?: string) => canTeach(useAuth(), certId);
 
 /* ------------------------------- dati -------------------------------- */
 

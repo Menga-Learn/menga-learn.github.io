@@ -3,7 +3,7 @@ import type { DomainScore } from './quiz';
 
 /**
  * Avanzamento dell'utente, salvato nel browser (localStorage).
- * Nessun dato lascia il dispositivo.
+ * Chi entra con Google lo ritrova anche sul proprio account (vedi progressSync.ts).
  */
 
 export interface QuestionStat {
@@ -103,6 +103,10 @@ export const progress = {
   recordAttempt(certId: string, attempt: ExamAttempt) {
     updateCert(certId, (c) => ({ ...c, attempts: [attempt, ...c.attempts].slice(0, 30) }));
   },
+  /** Sostituisce lo stato (es. con quello unito all'account). */
+  replace(next: ProgressState) {
+    save(next);
+  },
   /** Sostituisce o unisce lo stato importato da un backup. */
   importState(incoming: ProgressState, mode: 'unisci' | 'sostituisci') {
     save(mode === 'sostituisci' ? incoming : mergeProgress(state, incoming));
@@ -165,8 +169,15 @@ export function parseBackup(text: string): ProgressState {
   if (!b || b.app !== EXPORT_APP || b.version !== 1 || !b.state || typeof b.state.certs !== 'object' || b.state.certs === null) {
     throw new Error('Il file non è un backup di Menga Learn.');
   }
+  return sanitizeState(b.state);
+}
+
+/** Ricostruisce uno stato valido da dati non fidati (backup o account), scartando ciò che non è conforme. */
+export function sanitizeState(input: unknown): ProgressState {
+  const raw0 = input as Partial<ProgressState> | null;
   const certs: Record<string, CertProgress> = {};
-  for (const [id, raw] of Object.entries(b.state.certs as Record<string, Partial<CertProgress>>)) {
+  if (!raw0 || typeof raw0.certs !== 'object' || raw0.certs === null) return { version: 1, certs };
+  for (const [id, raw] of Object.entries(raw0.certs as Record<string, Partial<CertProgress>>)) {
     if (!raw || typeof raw !== 'object') continue;
     const questions: Record<string, QuestionStat> = {};
     for (const [qid, st] of Object.entries(raw.questions ?? {})) {

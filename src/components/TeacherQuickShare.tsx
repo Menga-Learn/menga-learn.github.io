@@ -4,9 +4,9 @@ import type { Certification } from '../types';
 import { issueExam, useIsTeacher, type IssuedExam } from '../lib/teacher/backend';
 import { CreatedLink } from './CreatedLink';
 
-/** Solo per il docente: crea con un clic il link a un esame di questa certificazione. */
+/** Solo per il docente di questo corso: crea con un clic il link a un esame di questa certificazione. */
 export function TeacherQuickShare({ cert }: { cert: Certification }) {
-  const isTeacher = useIsTeacher();
+  const isTeacher = useIsTeacher(cert.id);
   const [item, setItem] = useState<IssuedExam | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

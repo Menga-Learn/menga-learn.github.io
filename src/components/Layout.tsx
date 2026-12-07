@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { applyTheme, nextTheme, readTheme, type ThemeChoice } from '../lib/theme';
-import { useIsTeacher } from '../lib/teacher/backend';
+import { signInWithGoogle, signOut, useAuth, useIsTeacher } from '../lib/teacher/backend';
+import { useSyncStatus } from '../lib/progressSync';
+import { GoogleIcon } from './TeacherGate';
 
 const THEME_LABEL: Record<ThemeChoice, string> = { auto: 'Auto', light: 'Chiaro', dark: 'Scuro' };
 const THEME_ICON: Record<ThemeChoice, ReactNode> = {
@@ -47,6 +49,47 @@ function ThemeToggle() {
   );
 }
 
+const SYNC_LABEL = { spento: '', sincronizzo: 'Sincronizzazione…', salvato: 'Progressi salvati sul tuo account', errore: 'Progressi non ancora salvati online: riprovo alla prossima modifica' };
+
+function AccountMenu() {
+  const auth = useAuth();
+  const sync = useSyncStatus();
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false;
+    };
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, []);
+  if (auth.status === 'off' || auth.status === 'loading') return null;
+  if (auth.status === 'guest') {
+    return (
+      <button type="button" className="account-btn" onClick={() => signInWithGoogle()} title="Accedi con Google per salvare i progressi sul tuo account">
+        <GoogleIcon />
+        <span className="account-label">Accedi</span>
+      </button>
+    );
+  }
+  const email = auth.email ?? '';
+  return (
+    <details className="account-menu" ref={ref}>
+      <summary className="account-btn" title={email} aria-label={`Account ${email}`}>
+        <span className="account-avatar" aria-hidden="true">
+          {(email[0] ?? '?').toUpperCase()}
+        </span>
+      </summary>
+      <div className="account-pop card">
+        <strong className="small">{email}</strong>
+        {sync !== 'spento' && <span className={`small ${sync === 'errore' ? 'error-text' : 'muted'}`}>{SYNC_LABEL[sync]}</span>}
+        <button type="button" className="btn ghost small" onClick={() => signOut()}>
+          Esci
+        </button>
+      </div>
+    </details>
+  );
+}
+
 export function Layout() {
   const { pathname } = useLocation();
   const isAdmin = useIsTeacher();
@@ -71,6 +114,7 @@ export function Layout() {
             {isAdmin && <NavLink to="/docente">Docente</NavLink>}
             <NavLink to="/info">Info</NavLink>
             <ThemeToggle />
+            <AccountMenu />
           </nav>
         </div>
       </header>

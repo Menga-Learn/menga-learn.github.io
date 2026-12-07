@@ -194,7 +194,7 @@ export function HomePage() {
         <p className="hero-claim">Prepara la tua certificazione, un passo alla volta.</p>
         <p className="lead">
           Ogni percorso unisce lezioni brevi, esercizi pratici e una sezione dedicata alle domande in stile esame, con
-          simulazioni a tempo e ripasso degli errori. L'avanzamento resta salvato in questo browser.
+          simulazioni a tempo e ripasso degli errori. L'avanzamento resta salvato in questo browser; con Accedi lo ritrovi su tutti i tuoi dispositivi.
         </p>
         <ul className="pillars">
           {PILLARS.map((p) => (
