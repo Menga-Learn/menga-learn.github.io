@@ -25,6 +25,15 @@ export const areas: Area[] = [
     upcoming: [{ code: 'DA Associate', title: 'Data Analyst Associate' }],
   },
   {
+    id: 'dama',
+    name: 'DAMA International',
+    mark: 'DM',
+    tagline: 'Data management secondo il DAMA-DMBOK: governance, qualità, metadati e architettura dei dati',
+    accent: '#3d6b45',
+    accentDark: '#a9d1ad',
+    upcoming: [],
+  },
+  {
     id: 'british-council',
     name: 'British Council',
     mark: 'BC',
