@@ -5,4 +5,4 @@
  * Non inserire mai qui la chiave service_role.
  */
 export const SUPABASE_URL = '';
-export const SUPABASE_ANON_KEY = '';
+export const SUPABASE_ANON_KEY = 'sb_publishable_rzz3hXQb09YrWqDJsBhlnA_9OHNRvGO';
