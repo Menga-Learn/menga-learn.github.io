@@ -19,10 +19,10 @@ export const areas: Area[] = [
     id: 'databricks',
     name: 'Databricks',
     mark: 'DB',
-    tagline: 'Data engineering sulla Data Intelligence Platform',
+    tagline: 'Data engineering e analisi dei dati sulla Data Intelligence Platform',
     accent: '#a2462c',
     accentDark: '#e8a58c',
-    upcoming: [{ code: 'DA Associate', title: 'Data Analyst Associate' }],
+    upcoming: [],
   },
   {
     id: 'dama',
